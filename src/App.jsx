@@ -1,215 +1,307 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AudioEngine } from './piano/AudioEngine'
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AudioEngine } from "./piano/AudioEngine";
 import {
   buildNotes,
   KEYBOARD_BASE_MIDI,
   KEYBOARD_MAP,
   midiToNoteName,
   midiToFrequency,
-} from './piano/notes'
-import { PianoKeyboard } from './piano/PianoKeyboard'
-import { useKeyboardInput } from './piano/useKeyboardInput'
-import { FX_PRESETS } from './piano/AudioEngine'
+} from "./piano/notes";
+import { PianoKeyboard } from "./piano/PianoKeyboard";
+import { useKeyboardInput } from "./piano/useKeyboardInput";
+import { FX_PRESETS } from "./piano/AudioEngine";
+import { Knob } from "./piano/Knob";
 
 const INSTRUMENT_OPTIONS = [
-  { value: 'piano', label: 'Piano' },
-  { value: 'epiano', label: 'Electric piano' },
-  { value: 'string', label: 'Strings' },
-  { value: 'orchestra', label: 'Orchestra' },
-  { value: 'synth', label: 'Synths' },
-  { value: 'leads', label: 'Leads' },
-  { value: 'pads', label: 'Pads' },
-  { value: 'organ', label: 'Organs' },
-  { value: 'clavinet', label: 'Clavs' },
-]
-import './App.css'
+  { value: "grandPiano", label: "Grand Piano" },
+  { value: "acousticPiano", label: "Acoustic Piano" },
+  { value: "clavinet", label: "Clavinet" },
+  { value: "electricPiano", label: "Electric Piano" },
+  { value: "organ", label: "Organ" },
+  { value: "strings", label: "Strings" },
+  { value: "brass", label: "Brass/Trumpet" },
+  { value: "guitar", label: "Guitar" },
+  { value: "bass", label: "Bass" },
+  { value: "synth", label: "Synth" },
+];
 
-const LOWEST_MIDI = 36 // C2
-const HIGHEST_MIDI = 60 // C4
-const MAX_OCTAVE_SHIFT = 3
+// Backwards compat for previously persisted values
+const INSTRUMENT_ALIAS = {
+  piano: "grandPiano",
+  string: "strings",
+  strings: "strings",
+  epiano: "electricPiano",
+  electricPiano: "electricPiano",
+  orchestra: "strings",
+  leads: "synth",
+  pads: "synth",
+  clavinet: "clavinet",
+  organ: "organ",
+  brass: "brass",
+  guitar: "guitar",
+  bass: "bass",
+  synth: "synth",
+  grandPiano: "grandPiano",
+  acousticPiano: "acousticPiano",
+};
+import "./App.css";
+
+const LOWEST_MIDI = 36; // C2
+const HIGHEST_MIDI = 60; // C4
+const MAX_OCTAVE_SHIFT = 3;
+const LS_KEYS = {
+  theme: "kk:theme",
+  octaveTop: "kk:octaveTop",
+  octaveBottom: "kk:octaveBottom",
+  instrument: "kk:instrument",
+  showLabels: "kk:showLabels",
+};
+
+function loadLS(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw !== null ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
 
 export default function App() {
-  const allNotes = useMemo(() => buildNotes(LOWEST_MIDI, HIGHEST_MIDI), [])
-  const engine = useMemo(() => new AudioEngine(), [])
+  const allNotes = useMemo(() => buildNotes(LOWEST_MIDI, HIGHEST_MIDI), []);
+  const engine = useMemo(() => new AudioEngine(), []);
 
-  const [octaveTop, setOctaveTop] = useState(0)
-  const [octaveBottom, setOctaveBottom] = useState(0)
-  const [sustain, setSustain] = useState(false)
-  const [showLabels, setShowLabels] = useState(true)
-  const [theme, setTheme] = useState('dark')
-  const [helpOpen, setHelpOpen] = useState(false)
+  const [octaveTop, setOctaveTop] = useState(() =>
+    loadLS(LS_KEYS.octaveTop, 0),
+  );
+  const [octaveBottom, setOctaveBottom] = useState(() =>
+    loadLS(LS_KEYS.octaveBottom, 0),
+  );
+  const [sustain, setSustain] = useState(false);
+  const [showLabels, setShowLabels] = useState(() =>
+    loadLS(LS_KEYS.showLabels, true),
+  );
+  const [theme, setTheme] = useState(() => {
+    try {
+      return localStorage.getItem(LS_KEYS.theme) ?? "dark";
+    } catch {
+      return "dark";
+    }
+  });
+  const [helpOpen, setHelpOpen] = useState(false);
 
   useEffect(() => {
-    document.documentElement.classList.toggle('theme-light', theme === 'light')
-  }, [theme])
-  const [instrument, setInstrument] = useState('piano')
-  const [fx, setFx] = useState({ ...FX_PRESETS.piano })
+    document.documentElement.classList.toggle("theme-light", theme === "light");
+    try {
+      localStorage.setItem(LS_KEYS.theme, theme);
+    } catch {}
+  }, [theme]);
+  const [instrument, setInstrument] = useState(() => {
+    try {
+      const v = localStorage.getItem(LS_KEYS.instrument);
+      const mapped = v ? INSTRUMENT_ALIAS[v] : null;
+      if (mapped && INSTRUMENT_OPTIONS.some((o) => o.value === mapped))
+        return mapped;
+      if (v && INSTRUMENT_OPTIONS.some((o) => o.value === v)) return v;
+      return "grandPiano";
+    } catch {
+      return "grandPiano";
+    }
+  });
+  const [fx, setFx] = useState(() => {
+    try {
+      const v = localStorage.getItem(LS_KEYS.instrument);
+      const mapped = v ? INSTRUMENT_ALIAS[v] || v : null;
+      if (mapped && FX_PRESETS[mapped]) return { ...FX_PRESETS[mapped] };
+      if (v && FX_PRESETS[v]) return { ...FX_PRESETS[v] };
+    } catch {}
+    return { ...FX_PRESETS.grandPiano };
+  });
   const [fxLevels, setFxLevels] = useState({
     reverb: 6,
     delay: 4,
     chorus: 5,
     phaser: 6,
-    drive: 4,
-    wah: 7,
-    leslie: 6,
-  })
-  const [pressedNotes, setPressedNotes] = useState(() => new Set())
-  const [ripples, setRipples] = useState([])
-  const pianoWrapRef = useRef(null)
-  const rippleId = useRef(0)
+    flanger: 5,
+    compression: 5,
+    distortion: 4,
+  });
+  const [pressedNotes, setPressedNotes] = useState(() => new Set());
+  const [ripples, setRipples] = useState([]);
+  const pianoWrapRef = useRef(null);
+  const rippleId = useRef(0);
 
   useEffect(() => {
-    engine.setInstrument(instrument)
-  }, [engine, instrument])
+    engine.setInstrument(instrument);
+    try {
+      localStorage.setItem(LS_KEYS.instrument, instrument);
+    } catch {}
+  }, [engine, instrument]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LS_KEYS.octaveTop, JSON.stringify(octaveTop));
+    } catch {}
+  }, [octaveTop]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LS_KEYS.octaveBottom, JSON.stringify(octaveBottom));
+    } catch {}
+  }, [octaveBottom]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LS_KEYS.showLabels, JSON.stringify(showLabels));
+    } catch {}
+  }, [showLabels]);
 
   useEffect(() => {
     const scaled = Object.fromEntries(
       Object.entries(fxLevels).map(([k, v]) => [k, v / 10]),
-    )
-    engine.applyFx(fx, scaled)
-  }, [engine, fx, fxLevels])
+    );
+    engine.applyFx(fx, scaled);
+  }, [engine, fx, fxLevels]);
 
   const { keyByMidi, rowByMidi } = useMemo(() => {
-    const kb = new Map()
-    const rb = new Map()
+    const kb = new Map();
+    const rb = new Map();
     for (const { key, offset, row } of KEYBOARD_MAP) {
-      const midi = KEYBOARD_BASE_MIDI + offset
-      kb.set(midi, key)
-      rb.set(midi, row)
+      const midi = KEYBOARD_BASE_MIDI + offset;
+      kb.set(midi, key);
+      rb.set(midi, row);
     }
-    return { keyByMidi: kb, rowByMidi: rb }
-  }, [])
+    return { keyByMidi: kb, rowByMidi: rb };
+  }, []);
 
   const rowOffset = useCallback(
     (midi) => {
-      const row = rowByMidi.get(midi)
-      return (row === 'bottom' ? octaveBottom : octaveTop) * 12
+      const row = rowByMidi.get(midi);
+      return (row === "bottom" ? octaveBottom : octaveTop) * 12;
     },
     [rowByMidi, octaveTop, octaveBottom],
-  )
+  );
 
   const visibleNotes = useMemo(() => {
     return allNotes.map((note) => {
-      const offset = (rowByMidi.get(note.midi) === 'bottom'
-        ? octaveBottom
-        : octaveTop) * 12
+      const offset =
+        (rowByMidi.get(note.midi) === "bottom" ? octaveBottom : octaveTop) * 12;
       return {
         ...note,
         key: keyByMidi.get(note.midi) ?? null,
         name: midiToNoteName(note.midi + offset),
-      }
-    })
-  }, [allNotes, octaveTop, octaveBottom, keyByMidi, rowByMidi])
+      };
+    });
+  }, [allNotes, octaveTop, octaveBottom, keyByMidi, rowByMidi]);
 
   const shiftRow = useCallback(
     (row, delta) => {
-      engine.releaseAll()
-      setPressedNotes(new Set())
-      const setter = row === 'bottom' ? setOctaveBottom : setOctaveTop
+      engine.releaseAll();
+      setPressedNotes(new Set());
+      const setter = row === "bottom" ? setOctaveBottom : setOctaveTop;
       setter((s) =>
         Math.min(MAX_OCTAVE_SHIFT, Math.max(-MAX_OCTAVE_SHIFT, s + delta)),
-      )
+      );
     },
     [engine],
-  )
+  );
 
   const noteOn = useCallback(
     (midi) => {
-      const effectiveMidi = midi + rowOffset(midi)
-      const frequency = midiToFrequency(effectiveMidi)
-      engine.noteOn(effectiveMidi, frequency, sustain)
+      const effectiveMidi = midi + rowOffset(midi);
+      const frequency = midiToFrequency(effectiveMidi);
+      engine.noteOn(effectiveMidi, frequency, sustain);
       if (pianoWrapRef.current) {
-        const rect = pianoWrapRef.current.getBoundingClientRect()
-        const x = rect.left + rect.width / 2
-        const y = rect.top + rect.height / 2
-        setRipples((rs) => [...rs, { id: (rippleId.current += 1), x, y }])
+        const rect = pianoWrapRef.current.getBoundingClientRect();
+        const x = rect.left + rect.width / 2;
+        const y = rect.top + rect.height / 2;
+        setRipples((rs) => [...rs, { id: (rippleId.current += 1), x, y }]);
       }
       setPressedNotes((prev) => {
-        const next = new Set(prev)
-        next.add(midi)
-        return next
-      })
+        const next = new Set(prev);
+        next.add(midi);
+        return next;
+      });
     },
     [engine, rowOffset, sustain],
-  )
+  );
 
   const noteOff = useCallback(
     (midi) => {
-      engine.noteOff(midi + rowOffset(midi))
+      engine.noteOff(midi + rowOffset(midi));
       setPressedNotes((prev) => {
-        if (!prev.has(midi)) return prev
-        const next = new Set(prev)
-        next.delete(midi)
-        return next
-      })
+        if (!prev.has(midi)) return prev;
+        const next = new Set(prev);
+        next.delete(midi);
+        return next;
+      });
     },
     [engine, rowOffset],
-  )
+  );
 
   const keyToMidi = useMemo(() => {
-    const map = new Map()
+    const map = new Map();
     for (const note of visibleNotes) {
-      if (note.key && !map.has(note.key)) map.set(note.key, note.midi)
+      if (note.key && !map.has(note.key)) map.set(note.key, note.midi);
     }
-    return map
-  }, [visibleNotes])
+    return map;
+  }, [visibleNotes]);
 
-  useKeyboardInput(keyToMidi, noteOn, noteOff, shiftRow)
+  useKeyboardInput(keyToMidi, noteOn, noteOff, shiftRow);
 
   useEffect(() => {
     const handleSpace = (event) => {
-      if (event.code === 'Space' && !event.repeat) {
-        event.preventDefault()
-        setSustain((v) => !v)
+      if (event.code === "Space" && !event.repeat) {
+        event.preventDefault();
+        setSustain((v) => !v);
       }
-    }
-    window.addEventListener('keydown', handleSpace)
-    return () => window.removeEventListener('keydown', handleSpace)
-  }, [])
+    };
+    window.addEventListener("keydown", handleSpace);
+    return () => window.removeEventListener("keydown", handleSpace);
+  }, []);
 
   useEffect(() => {
-    if (!sustain) engine.releaseAll()
-  }, [sustain, engine])
+    if (!sustain) engine.releaseAll();
+  }, [sustain, engine]);
 
   useEffect(() => {
-    if (!helpOpen) return
+    if (!helpOpen) return;
     const onKey = (e) => {
-      if (e.key === 'Escape') setHelpOpen(false)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [helpOpen])
+      if (e.key === "Escape") setHelpOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [helpOpen]);
 
   useEffect(() => {
     const releaseAll = () => {
-      engine.releaseAll()
-      setPressedNotes(new Set())
-    }
+      engine.releaseAll();
+      setPressedNotes(new Set());
+    };
     const onVisibility = () => {
-      if (document.hidden) releaseAll()
-    }
-    window.addEventListener('blur', releaseAll)
-    document.addEventListener('visibilitychange', onVisibility)
+      if (document.hidden) releaseAll();
+    };
+    window.addEventListener("blur", releaseAll);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
-      window.removeEventListener('blur', releaseAll)
-      document.removeEventListener('visibilitychange', onVisibility)
-    }
-  }, [engine])
+      window.removeEventListener("blur", releaseAll);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [engine]);
 
-  const lowestName = midiToNoteName(LOWEST_MIDI + octaveTop * 12)
-  const highestName = midiToNoteName(HIGHEST_MIDI + octaveBottom * 12)
-  const leftNote = lowestName
-  const rightNote = midiToNoteName(KEYBOARD_BASE_MIDI + 12 + octaveBottom * 12)
+  const lowestName = midiToNoteName(LOWEST_MIDI + octaveTop * 12);
+  const highestName = midiToNoteName(HIGHEST_MIDI + octaveBottom * 12);
+  const leftNote = lowestName;
+  const rightNote = midiToNoteName(KEYBOARD_BASE_MIDI + 12 + octaveBottom * 12);
 
   const fxList = [
-    ['reverb', 'Reverb', 'Adds room depth'],
-    ['delay', 'Echo', 'Repeats the sound'],
-    ['chorus', 'Shimmer', 'Widens the sound'],
-    ['phaser', 'Swirl', 'Sweeping movement'],
-    ['drive', 'Warmth', 'Adds grit'],
-    ['wah', 'Wah', 'Vocal sweep'],
-    ['leslie', 'Spin', 'Rotating speaker'],
-  ]
+    ["reverb", "Reverb", "Adds room depth"],
+    ["delay", "Delay", "Repeats the sound"],
+    ["chorus", "Chorus", "Widens the sound"],
+    ["phaser", "Phaser", "Sweeping movement"],
+    ["flanger", "Flanger", "Jet-like sweep"],
+    ["compression", "Compression", "Evens dynamics"],
+    ["distortion", "Distortion", "Adds grit"],
+  ];
 
   return (
     <main className="piano-app">
@@ -226,11 +318,13 @@ export default function App() {
         <button
           type="button"
           className="top-btn"
-          onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+          onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
           aria-label="Toggle light and dark mode"
-          title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+          title={
+            theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
+          }
         >
-          {theme === 'dark' ? '☀' : '☾'}
+          {theme === "dark" ? "☀" : "☾"}
         </button>
       </div>
 
@@ -267,31 +361,32 @@ export default function App() {
                 <h3>⌨️ Use your keyboard</h3>
                 <p>
                   Top row <code>Q W E R T Y U</code> + <code>2 3 5 6 7</code>.
-                  Bottom <code>Z X C V B N M</code> + <code>S D G H J K L</code>.
+                  Bottom <code>C V B N M , . /</code> + <code>F G J K L</code>.
                 </p>
               </div>
 
               <div className="help-card">
                 <h3>🎹 Pick a sound</h3>
                 <p>
-                  Use the Sound menu: Piano, Electric piano, Strings, Orchestra,
-                  Synths, Leads, Pads, Organs, Clavs.
+                  Use the Sound menu: Grand Piano, Acoustic Piano, Clavinet,
+                  Electric Piano, Organ, Strings, Brass/Trumpet, Guitar, Bass,
+                  Synth.
                 </p>
               </div>
 
               <div className="help-card">
                 <h3>✨ Add effects</h3>
                 <p>
-                  Tap an effect name to turn it on/off, then use <code>+</code>{' '}
-                  <code>−</code> or the slider.
+                  Tap an effect name to turn it on/off, then twist the knob to
+                  set level 1–10 (or drag / scroll / arrow keys).
                 </p>
               </div>
 
               <div className="help-card">
                 <h3>🎚️ Change octave</h3>
                 <p>
-                  <b>Left</b> row: <code>↑</code> <code>↓</code>. <b>Right</b> row:{' '}
-                  <code>←</code> <code>→</code>.
+                  <b>Left</b> row: <code>↑</code> <code>↓</code>. <b>Right</b>{" "}
+                  row: <code>←</code> <code>→</code>.
                 </p>
               </div>
 
@@ -301,7 +396,9 @@ export default function App() {
               </div>
             </div>
 
-            <p className="help-credit">developed by: <span>_rainDevs</span></p>
+            <p className="help-credit">
+              developed by: <span>_rainDevs</span>
+            </p>
           </div>
         </div>
       )}
@@ -311,7 +408,7 @@ export default function App() {
           <span
             key={r.id}
             className="wave"
-            style={{ '--cx': `${r.x}px`, '--cy': `${r.y}px` }}
+            style={{ "--cx": `${r.x}px`, "--cy": `${r.y}px` }}
             onAnimationEnd={() =>
               setRipples((rs) => rs.filter((x) => x.id !== r.id))
             }
@@ -322,16 +419,17 @@ export default function App() {
       <div className="piano-app-content">
         <header className="header">
           <h1>
-              Keyboard <span className="accent">Keyboard</span>
+            Keyboard <span className="accent">Keyboard</span>
           </h1>
-          <p>Tap the piano or use your computer keyboard — no music knowledge needed</p>
+          <p>Tap the piano or use your computer keyboard</p>
         </header>
 
         <div className="synth simple">
           <div className="simple-top">
             <div className="simple-display">
               <span className="simple-instrument">
-                {INSTRUMENT_OPTIONS.find((o) => o.value === instrument)?.label ?? instrument}
+                {INSTRUMENT_OPTIONS.find((o) => o.value === instrument)
+                  ?.label ?? instrument}
               </span>
               <span className="simple-range">
                 {lowestName} – {highestName}
@@ -342,19 +440,19 @@ export default function App() {
               <div className="octave-control">
                 <button
                   type="button"
-                  onClick={() => shiftRow('top', -1)}
+                  onClick={() => shiftRow("top", -1)}
                   disabled={octaveTop <= -MAX_OCTAVE_SHIFT}
                   aria-label="Left octave down"
                 >
                   −
                 </button>
                 <span className="octave-readout">
-                  Left Octave {octaveTop > 0 ? `+${octaveTop}` : octaveTop} .{' '}
+                  Left Octave {octaveTop > 0 ? `+${octaveTop}` : octaveTop} .{" "}
                   {leftNote}
                 </span>
                 <button
                   type="button"
-                  onClick={() => shiftRow('top', 1)}
+                  onClick={() => shiftRow("top", 1)}
                   disabled={octaveTop >= MAX_OCTAVE_SHIFT}
                   aria-label="Left octave up"
                 >
@@ -365,19 +463,20 @@ export default function App() {
               <div className="octave-control">
                 <button
                   type="button"
-                  onClick={() => shiftRow('bottom', -1)}
+                  onClick={() => shiftRow("bottom", -1)}
                   disabled={octaveBottom <= -MAX_OCTAVE_SHIFT}
                   aria-label="Right octave down"
                 >
                   −
                 </button>
                 <span className="octave-readout">
-                  Right Octave {octaveBottom > 0 ? `+${octaveBottom}` : octaveBottom} .{' '}
+                  Right Octave{" "}
+                  {octaveBottom > 0 ? `+${octaveBottom}` : octaveBottom} .{" "}
                   {rightNote}
                 </span>
                 <button
                   type="button"
-                  onClick={() => shiftRow('bottom', 1)}
+                  onClick={() => shiftRow("bottom", 1)}
                   disabled={octaveBottom >= MAX_OCTAVE_SHIFT}
                   aria-label="Right octave up"
                 >
@@ -390,10 +489,10 @@ export default function App() {
                   id="instrument"
                   value={instrument}
                   onChange={(e) => {
-                    const v = e.target.value
-                    setInstrument(v)
-                    setFx({ ...(FX_PRESETS[v] || FX_PRESETS.piano) })
-                    e.target.blur()
+                    const v = e.target.value;
+                    setInstrument(v);
+                    setFx({ ...(FX_PRESETS[v] || FX_PRESETS.grandPiano) });
+                    e.target.blur();
                   }}
                 >
                   {INSTRUMENT_OPTIONS.map((opt) => (
@@ -407,14 +506,14 @@ export default function App() {
               <div className="toggles">
                 <button
                   type="button"
-                  className={sustain ? 'active' : ''}
+                  className={sustain ? "active" : ""}
                   onClick={() => setSustain((v) => !v)}
                 >
-                  Sustain {sustain ? 'On' : 'Off'}
+                  Sustain {sustain ? "On" : "Off"}
                 </button>
                 <button
                   type="button"
-                  className={showLabels ? 'active' : ''}
+                  className={showLabels ? "active" : ""}
                   onClick={() => setShowLabels((v) => !v)}
                 >
                   Labels
@@ -426,14 +525,17 @@ export default function App() {
           <div className="fx-section">
             <div className="fx-header">
               <span>Sound Effects</span>
-              <span className="fx-hint">Tap to turn on — drag slider or use + / − to set level 0–10</span>
+              <span className="fx-hint">
+                Tap to turn on — twist knob or use +/− to set level 1–10
+                (10%–100%)
+              </span>
             </div>
             <div className="fx-grid">
               {fxList.map(([key, label, hint]) => (
                 <div className="fx-item" key={key} title={hint}>
                   <button
                     type="button"
-                    className={fx[key] ? 'active' : ''}
+                    className={fx[key] ? "active" : ""}
                     onClick={() => setFx((f) => ({ ...f, [key]: !f[key] }))}
                   >
                     {label}
@@ -442,30 +544,23 @@ export default function App() {
                     <button
                       type="button"
                       className="step"
-                      disabled={!fx[key] || fxLevels[key] <= 0}
+                      disabled={!fx[key] || fxLevels[key] <= 1}
                       onClick={() =>
                         setFxLevels((l) => ({
                           ...l,
-                          [key]: Math.max(0, Math.min(10, l[key] - 1)),
+                          [key]: Math.max(1, Math.min(10, l[key] - 1)),
                         }))
                       }
                       aria-label={`Decrease ${label}`}
                     >
                       −
                     </button>
-                    <input
-                      type="range"
-                      min="0"
-                      max="10"
-                      step="1"
+                    <Knob
                       value={fxLevels[key]}
                       disabled={!fx[key]}
-                      onChange={(e) =>
-                        setFxLevels((l) => ({ ...l, [key]: Number(e.target.value) }))
-                      }
-                      aria-label={`${label} level`}
+                      onChange={(v) => setFxLevels((l) => ({ ...l, [key]: v }))}
+                      label={`${label} level`}
                     />
-                    <span className="fx-val">{fxLevels[key]}</span>
                     <button
                       type="button"
                       className="step"
@@ -473,7 +568,7 @@ export default function App() {
                       onClick={() =>
                         setFxLevels((l) => ({
                           ...l,
-                          [key]: Math.max(0, Math.min(10, l[key] + 1)),
+                          [key]: Math.max(1, Math.min(10, l[key] + 1)),
                         }))
                       }
                       aria-label={`Increase ${label}`}
@@ -499,7 +594,7 @@ export default function App() {
 
         <footer className="app-footer">
           <p className="app-credit">
-            developed by:{' '}
+            developed by:{" "}
             <svg
               className="rain-icon"
               viewBox="0 0 24 24"
@@ -524,5 +619,5 @@ export default function App() {
         </footer>
       </div>
     </main>
-  )
+  );
 }

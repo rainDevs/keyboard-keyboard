@@ -4,26 +4,81 @@
  *
  * Signal flow:
  *   note -> filter -> gain -> master
- *   master -> [FX bus: leslie -> drive -> phaser -> chorus -> delay -> reverb]
+ *   master -> [FX bus: distortion -> compression -> flanger -> phaser -> chorus -> delay -> reverb]
  *          -> compressor -> destination
  *
  * Each instrument is a small recipe of oscillators + a filter envelope, and
  * the FX bus is a shared, globally-routed effects chain.
+ * FX levels are 1-10 (10%–100% wet mix).
  */
 const INSTRUMENTS = {
-  piano: {
+  grandPiano: {
+    oscillators: [
+      { type: 'triangle', gain: 1 },
+      { type: 'sine', gain: 0.32, mult: 2 },
+      { type: 'sine', gain: 0.12, mult: 4 },
+    ],
+    filter: { type: 'lowpass', freq: (f) => Math.min(f * 6, 8500) },
+    attack: 0.008,
+    decayTo: 0.22,
+    decayTime: 0.45,
+    release: 0.4,
+    sustainRelease: 2.4,
+  },
+  acousticPiano: {
     oscillators: [
       { type: 'triangle', gain: 1 },
       { type: 'sine', gain: 0.3, mult: 2 },
+      { type: 'sine', gain: 0.18, mult: 3.01 },
     ],
-    filter: { type: 'lowpass', freq: (f) => Math.min(f * 6, 8000) },
-    attack: 0.01,
-    decayTo: 0.25,
-    decayTime: 0.4,
-    release: 0.35,
+    filter: { type: 'lowpass', freq: (f) => Math.min(f * 7, 9000) },
+    attack: 0.009,
+    decayTo: 0.26,
+    decayTime: 0.38,
+    release: 0.38,
     sustainRelease: 2.2,
   },
-  string: {
+  clavinet: {
+    oscillators: [
+      { type: 'square', gain: 0.6 },
+      { type: 'square', gain: 0.4, mult: 1.01 },
+    ],
+    filter: { type: 'lowpass', freq: (f) => Math.min(f * 7, 8000), q: 4 },
+    attack: 0.002,
+    decayTo: 0.12,
+    decayTime: 0.12,
+    release: 0.12,
+    sustainRelease: 0.5,
+  },
+  electricPiano: {
+    oscillators: [
+      { type: 'sine', gain: 1 },
+      { type: 'sine', gain: 0.4, mult: 2 },
+      { type: 'triangle', gain: 0.2, mult: 3.01 },
+    ],
+    filter: { type: 'lowpass', freq: (f) => Math.min(f * 5, 8000), q: 1 },
+    attack: 0.005,
+    decayTo: 0.2,
+    decayTime: 0.5,
+    release: 0.5,
+    sustainRelease: 2.0,
+    vibrato: { rate: 5.5, depth: 2 },
+  },
+  organ: {
+    oscillators: [
+      { type: 'sine', gain: 0.5 },
+      { type: 'sine', gain: 0.3, mult: 2 },
+      { type: 'sine', gain: 0.2, mult: 3 },
+      { type: 'square', gain: 0.12, mult: 4 },
+    ],
+    filter: { type: 'lowpass', freq: (f) => Math.min(f * 8, 9000), q: 1 },
+    attack: 0.005,
+    decayTo: 0.35,
+    decayTime: 0.05,
+    release: 0.15,
+    sustainRelease: 0.6,
+  },
+  strings: {
     oscillators: [
       { type: 'sawtooth', gain: 0.5 },
       { type: 'sawtooth', gain: 0.5, detune: 8 },
@@ -49,6 +104,32 @@ const INSTRUMENTS = {
     release: 0.4,
     sustainRelease: 2.4,
   },
+  guitar: {
+    oscillators: [
+      { type: 'triangle', gain: 0.6 },
+      { type: 'sine', gain: 0.28, mult: 2 },
+      { type: 'square', gain: 0.14, mult: 3 },
+    ],
+    filter: { type: 'lowpass', freq: (f) => Math.min(f * 5, 7000), q: 2 },
+    attack: 0.004,
+    decayTo: 0.18,
+    decayTime: 0.25,
+    release: 0.3,
+    sustainRelease: 1.1,
+  },
+  bass: {
+    oscillators: [
+      { type: 'sine', gain: 0.72 },
+      { type: 'triangle', gain: 0.38 },
+      { type: 'sine', gain: 0.18, mult: 2 },
+    ],
+    filter: { type: 'lowpass', freq: (f) => Math.min(f * 2.2, 1200) },
+    attack: 0.012,
+    decayTo: 0.33,
+    decayTime: 0.22,
+    release: 0.32,
+    sustainRelease: 1.0,
+  },
   synth: {
     oscillators: [
       { type: 'square', gain: 0.4 },
@@ -62,110 +143,43 @@ const INSTRUMENTS = {
     release: 0.3,
     sustainRelease: 1.8,
   },
-  epiano: {
-    oscillators: [
-      { type: 'sine', gain: 1 },
-      { type: 'sine', gain: 0.4, mult: 2 },
-      { type: 'triangle', gain: 0.2, mult: 3.01 },
-    ],
-    filter: { type: 'lowpass', freq: (f) => Math.min(f * 5, 8000), q: 1 },
-    attack: 0.005,
-    decayTo: 0.2,
-    decayTime: 0.5,
-    release: 0.5,
-    sustainRelease: 2.0,
-    vibrato: { rate: 5.5, depth: 2 },
-  },
-  orchestra: {
-    oscillators: [
-      { type: 'sawtooth', gain: 0.45 },
-      { type: 'sawtooth', gain: 0.45, detune: 10 },
-      { type: 'sawtooth', gain: 0.45, detune: -10 },
-      { type: 'sine', gain: 0.15 },
-    ],
-    filter: { type: 'lowpass', freq: (f) => Math.min(f * 2.5, 4500) },
-    attack: 0.12,
-    decayTo: 0.3,
-    decayTime: 0.8,
-    release: 0.9,
-    sustainRelease: 3.0,
-    vibrato: { rate: 5, depth: 5 },
-  },
-  leads: {
-    oscillators: [
-      { type: 'square', gain: 0.5 },
-      { type: 'sawtooth', gain: 0.5, detune: 8 },
-      { type: 'sawtooth', gain: 0.5, detune: -8 },
-    ],
-    filter: { type: 'lowpass', freq: (f) => Math.min(f * 6, 9000), q: 8 },
-    attack: 0.004,
-    decayTo: 0.3,
-    decayTime: 0.15,
-    release: 0.25,
-    sustainRelease: 1.6,
-  },
-  pads: {
-    oscillators: [
-      { type: 'sawtooth', gain: 0.35, detune: -12 },
-      { type: 'sawtooth', gain: 0.35, detune: 12 },
-      { type: 'sine', gain: 0.2 },
-      { type: 'triangle', gain: 0.2, mult: 2 },
-    ],
-    filter: { type: 'lowpass', freq: (f) => Math.min(f * 3, 6000), q: 3 },
-    attack: 0.25,
-    decayTo: 0.28,
-    decayTime: 1.0,
-    release: 1.2,
-    sustainRelease: 3.5,
-    vibrato: { rate: 4, depth: 3 },
-  },
-  organ: {
-    oscillators: [
-      { type: 'sine', gain: 0.5 },
-      { type: 'sine', gain: 0.3, mult: 2 },
-      { type: 'sine', gain: 0.2, mult: 3 },
-      { type: 'square', gain: 0.12, mult: 4 },
-    ],
-    filter: { type: 'lowpass', freq: (f) => Math.min(f * 8, 9000), q: 1 },
-    attack: 0.005,
-    decayTo: 0.35,
-    decayTime: 0.05,
-    release: 0.15,
-    sustainRelease: 0.6,
-  },
-  clavinet: {
-    oscillators: [
-      { type: 'square', gain: 0.6 },
-      { type: 'square', gain: 0.4, mult: 1.01 },
-    ],
-    filter: { type: 'lowpass', freq: (f) => Math.min(f * 7, 8000), q: 4 },
-    attack: 0.002,
-    decayTo: 0.12,
-    decayTime: 0.12,
-    release: 0.12,
-    sustainRelease: 0.5,
-  },
 }
 
-// Recommended effects per instrument, based on common keyboard/FX pairings.
+// Backwards compat aliases (old keys -> new)
+INSTRUMENTS.piano = INSTRUMENTS.grandPiano
+INSTRUMENTS.string = INSTRUMENTS.strings
+INSTRUMENTS.epiano = INSTRUMENTS.electricPiano
+INSTRUMENTS.orchestra = INSTRUMENTS.strings
+INSTRUMENTS.leads = INSTRUMENTS.synth
+INSTRUMENTS.pads = INSTRUMENTS.synth
+
+// Recommended effects per instrument.
 export const FX_PRESETS = {
-  piano: { reverb: true, delay: false, chorus: false, phaser: false, drive: false, wah: false, leslie: false },
-  epiano: { reverb: true, delay: false, chorus: true, phaser: false, drive: false, wah: false, leslie: false },
-  string: { reverb: true, delay: false, chorus: true, phaser: false, drive: false, wah: false, leslie: false },
-  orchestra: { reverb: true, delay: true, chorus: true, phaser: false, drive: false, wah: false, leslie: false },
-  synth: { reverb: true, delay: true, chorus: false, phaser: true, drive: false, wah: false, leslie: false },
-  leads: { reverb: true, delay: true, chorus: false, phaser: false, drive: false, wah: false, leslie: false },
-  pads: { reverb: true, delay: true, chorus: true, phaser: true, drive: false, wah: false, leslie: false },
-  organ: { reverb: true, delay: false, chorus: false, phaser: false, drive: true, wah: false, leslie: true },
-  clavinet: { reverb: false, delay: false, chorus: false, phaser: false, drive: true, wah: true, leslie: false },
+  grandPiano: { reverb: true, delay: false, chorus: false, phaser: false, flanger: false, compression: false, distortion: false },
+  acousticPiano: { reverb: true, delay: false, chorus: false, phaser: false, flanger: false, compression: false, distortion: false },
+  clavinet: { reverb: false, delay: false, chorus: false, phaser: false, flanger: true, compression: false, distortion: true },
+  electricPiano: { reverb: true, delay: false, chorus: true, phaser: false, flanger: false, compression: false, distortion: false },
+  organ: { reverb: true, delay: false, chorus: false, phaser: false, flanger: false, compression: true, distortion: true },
+  strings: { reverb: true, delay: false, chorus: true, phaser: false, flanger: false, compression: false, distortion: false },
+  brass: { reverb: true, delay: true, chorus: false, phaser: false, flanger: false, compression: false, distortion: false },
+  guitar: { reverb: true, delay: false, chorus: true, phaser: false, flanger: false, compression: false, distortion: false },
+  bass: { reverb: false, delay: false, chorus: false, phaser: false, flanger: false, compression: true, distortion: false },
+  synth: { reverb: true, delay: true, chorus: false, phaser: true, flanger: false, compression: false, distortion: false },
 }
+// Aliases for old persisted values
+FX_PRESETS.piano = FX_PRESETS.grandPiano
+FX_PRESETS.string = FX_PRESETS.strings
+FX_PRESETS.epiano = FX_PRESETS.electricPiano
+FX_PRESETS.orchestra = FX_PRESETS.strings
+FX_PRESETS.leads = FX_PRESETS.synth
+FX_PRESETS.pads = FX_PRESETS.synth
 
 export class AudioEngine {
   constructor() {
     this.context = null
-    this.instrument = 'piano'
-    this.fxEnabled = { reverb: true, chorus: false, drive: false, phaser: false, delay: false, wah: false, leslie: false }
-    this.fxLevels = { reverb: 0.55, delay: 0.4, chorus: 0.5, phaser: 0.6, drive: 0.4, wah: 0.7, leslie: 0.6 }
+    this.instrument = 'grandPiano'
+    this.fxEnabled = { reverb: true, delay: false, chorus: false, phaser: false, flanger: false, compression: false, distortion: false }
+    this.fxLevels = { reverb: 0.6, delay: 0.4, chorus: 0.5, phaser: 0.6, flanger: 0.5, compression: 0.5, distortion: 0.4 }
     // midi -> { oscillators, lfo, gain, sustain, release, sustainRelease }
     this.activeNotes = new Map()
   }
@@ -196,7 +210,7 @@ export class AudioEngine {
     const ctx = this.context
     this.fxInput = ctx.createGain()
     this.fxStages = {}
-    const order = ['leslie', 'drive', 'phaser', 'wah', 'chorus', 'delay', 'reverb']
+    const order = ['distortion', 'compression', 'flanger', 'phaser', 'chorus', 'delay', 'reverb']
     let prev = this.fxInput
     for (const name of order) {
       const stage = this.#createStage(name)
@@ -285,54 +299,50 @@ export class AudioEngine {
         amount = 0.6
         break
       }
-      case 'drive': {
-        const shaper = ctx.createWaveShaper()
-        shaper.curve = this.#makeDistortionCurve(18)
-        shaper.oversample = '2x'
+      case 'flanger': {
+        const delay = ctx.createDelay(0.02)
+        delay.delayTime.value = 0.005
+        const lfo = ctx.createOscillator()
+        lfo.frequency.value = 0.25
+        const lg = ctx.createGain()
+        lg.gain.value = 0.0025
+        lfo.connect(lg)
+        lg.connect(delay.delayTime)
+        const fb = ctx.createGain()
+        fb.gain.value = 0.35
         const lvl = ctx.createGain()
         lvl.gain.value = 0.7
+        input.connect(delay)
+        delay.connect(fb)
+        fb.connect(delay)
+        delay.connect(lvl)
+        lvl.connect(wet)
+        lfo.start()
+        amount = 0.5
+        break
+      }
+      case 'compression': {
+        const comp = ctx.createDynamicsCompressor()
+        comp.threshold.value = -24
+        comp.knee.value = 18
+        comp.ratio.value = 6
+        comp.attack.value = 0.003
+        comp.release.value = 0.12
+        input.connect(comp)
+        comp.connect(wet)
+        amount = 0.5
+        break
+      }
+      case 'distortion': {
+        const shaper = ctx.createWaveShaper()
+        shaper.curve = this.#makeDistortionCurve(30)
+        shaper.oversample = '4x'
+        const lvl = ctx.createGain()
+        lvl.gain.value = 0.6
         input.connect(shaper)
         shaper.connect(lvl)
         lvl.connect(wet)
         amount = 0.4
-        break
-      }
-      case 'leslie': {
-        const trem = ctx.createGain()
-        trem.gain.value = 1
-        const lfo = ctx.createOscillator()
-        lfo.type = 'sine'
-        lfo.frequency.value = 6
-        const lg = ctx.createGain()
-        lg.gain.value = 0.4
-        lfo.connect(lg)
-        lg.connect(trem.gain)
-        input.connect(trem)
-        trem.connect(wet)
-        lfo.start()
-        amount = 0.6
-        break
-      }
-      case 'wah': {
-        // Auto-wah: a bandpass filter whose center frequency is swept by an LFO,
-        // giving the vocal "wah" movement without a physical pedal.
-        const bp = ctx.createBiquadFilter()
-        bp.type = 'bandpass'
-        bp.frequency.value = 700
-        bp.Q.value = 4
-        const lfo = ctx.createOscillator()
-        lfo.frequency.value = 1.4
-        const lg = ctx.createGain()
-        lg.gain.value = 550
-        lfo.connect(lg)
-        lg.connect(bp.frequency)
-        const lvl = ctx.createGain()
-        lvl.gain.value = 0.9
-        input.connect(bp)
-        bp.connect(lvl)
-        lvl.connect(wet)
-        lfo.start()
-        amount = 0.7
         break
       }
     }
@@ -365,12 +375,14 @@ export class AudioEngine {
   }
 
   applyFx(enabled, levels) {
-    this.fxEnabled = enabled
-    this.fxLevels = levels
+    if (enabled) this.fxEnabled = enabled
+    if (levels) this.fxLevels = levels
     if (!this.context) return
     const now = this.context.currentTime
+    const e = this.fxEnabled || {}
+    const l = this.fxLevels || {}
     for (const [name, stage] of Object.entries(this.fxStages)) {
-      const target = enabled[name] ? levels[name] ?? stage.amount : 0
+      const target = e[name] ? (l[name] ?? stage.amount) : 0
       stage.wet.gain.setTargetAtTime(target, now, 0.02)
     }
   }
@@ -382,7 +394,7 @@ export class AudioEngine {
     if (this.activeNotes.has(midi)) return
 
     const now = this.context.currentTime
-    const preset = INSTRUMENTS[this.instrument] || INSTRUMENTS.piano
+    const preset = INSTRUMENTS[this.instrument] || INSTRUMENTS.grandPiano
 
     const gain = this.context.createGain()
     const filter = this.context.createBiquadFilter()
