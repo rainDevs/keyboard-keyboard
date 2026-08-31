@@ -125,6 +125,11 @@ export default function App() {
     compression: 5,
     distortion: 4,
   });
+  const [eqLevels, setEqLevels] = useState({
+    low: 5.5,
+    mid: 5.5,
+    high: 5.5,
+  });
   const [pressedNotes, setPressedNotes] = useState(() => new Set());
   const [ripples, setRipples] = useState([]);
   const pianoWrapRef = useRef(null);
@@ -161,6 +166,10 @@ export default function App() {
     );
     engine.applyFx(fx, scaled);
   }, [engine, fx, fxLevels]);
+
+  useEffect(() => {
+    engine.applyEq(eqLevels);
+  }, [engine, eqLevels]);
 
   const { keyByMidi, rowByMidi } = useMemo(() => {
     const kb = new Map();
@@ -303,6 +312,12 @@ export default function App() {
     ["distortion", "Distortion", "Adds grit"],
   ];
 
+  const eqList = [
+    ["high", "High", "3.2kHz high shelf (±12dB)"],
+    ["mid", "Mid", "1kHz peaking (±12dB)"],
+    ["low", "Low", "320Hz low shelf (±12dB)"],
+  ];
+
   return (
     <main className="piano-app">
       <div className="top-actions">
@@ -358,14 +373,6 @@ export default function App() {
               </div>
 
               <div className="help-card">
-                <h3>⌨️ Use your keyboard</h3>
-                <p>
-                  Top row <code>Q W E R T Y U</code> + <code>2 3 5 6 7</code>.
-                  Bottom <code>C V B N M , . /</code> + <code>F G J K L</code>.
-                </p>
-              </div>
-
-              <div className="help-card">
                 <h3>🎹 Pick a sound</h3>
                 <p>
                   Use the Sound menu: Grand Piano, Acoustic Piano, Clavinet,
@@ -378,7 +385,8 @@ export default function App() {
                 <h3>✨ Add effects</h3>
                 <p>
                   Tap an effect name to turn it on/off, then twist the knob to
-                  set level 1–10 (or drag / scroll / arrow keys).
+                  set level 1–10 in 0.5 steps (or drag / scroll / arrow keys).
+                  Same for EQ (High/Mid/Low).
                 </p>
               </div>
 
@@ -393,6 +401,84 @@ export default function App() {
               <div className="help-card">
                 <h3>🌗 Light / dark</h3>
                 <p>Tap the sun/moon button (top-right).</p>
+              </div>
+
+              <div className="help-card" style={{ gridColumn: "1 / -1" }}>
+                <h3>🎼 Keyboard Keys = Piano Note</h3>
+                <p>
+                  <b>Base at C2 (octave 0)</b> — octave shifts add ±12 semitones.
+                </p>
+                <div className="help-keys-tables">
+                  <div>
+                    <div className="help-keys-title">Top row — Left hand (C2–B2)</div>
+                    <table className="help-keys-table">
+                      <thead>
+                        <tr>
+                          <th>Key</th>
+                          <th>Note</th>
+                          <th>Key</th>
+                          <th>Note</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <td><code>Q</code></td><td>C</td><td><code>2</code></td><td>C#</td>
+                        </tr>
+                        <tr>
+                          <td><code>W</code></td><td>D</td><td><code>3</code></td><td>D#</td>
+                        </tr>
+                        <tr>
+                          <td><code>E</code></td><td>E</td><td><code>R</code></td><td>F</td>
+                        </tr>
+                        <tr>
+                          <td><code>5</code></td><td>F#</td><td><code>T</code></td><td>G</td>
+                        </tr>
+                        <tr>
+                          <td><code>6</code></td><td>G#</td><td><code>Y</code></td><td>A</td>
+                        </tr>
+                        <tr>
+                          <td><code>7</code></td><td>A#</td><td><code>U</code></td><td>B</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                  <div>
+                    <div className="help-keys-title">Bottom row — Right hand (C3–C4)</div>
+                    <table className="help-keys-table">
+                      <thead>
+                        <tr>
+                          <th>Key</th>
+                          <th>Note</th>
+                          <th>Key</th>
+                          <th>Note</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <td><code>C</code></td><td>C</td><td><code>F</code></td><td>C#</td>
+                        </tr>
+                        <tr>
+                          <td><code>V</code></td><td>D</td><td><code>G</code></td><td>D#</td>
+                        </tr>
+                        <tr>
+                          <td><code>B</code></td><td>E</td><td><code>N</code></td><td>F</td>
+                        </tr>
+                        <tr>
+                          <td><code>J</code></td><td>F#</td><td><code>M</code></td><td>G</td>
+                        </tr>
+                        <tr>
+                          <td><code>K</code></td><td>G#</td><td><code>,</code></td><td>A</td>
+                        </tr>
+                        <tr>
+                          <td><code>L</code></td><td>A#</td><td><code>.</code></td><td>B</td>
+                        </tr>
+                        <tr>
+                          <td><code>/</code></td><td>C</td><td></td><td></td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -522,73 +608,130 @@ export default function App() {
             </div>
           </div>
 
-          <div className="fx-section">
-            <div className="fx-header">
-              <span>Sound Effects</span>
-              <span className="fx-hint">
-                Tap to turn on — twist knob or use +/− to set level 1–10
-                (10%–100%)
-              </span>
-            </div>
-            <div className="fx-grid">
-              {fxList.map(([key, label, hint]) => (
-                <div className="fx-item" key={key} title={hint}>
-                  <button
-                    type="button"
-                    className={fx[key] ? "active" : ""}
-                    onClick={() => setFx((f) => ({ ...f, [key]: !f[key] }))}
-                  >
-                    {label}
-                  </button>
-                  <div className="fx-level">
-                    <button
-                      type="button"
-                      className="step"
-                      disabled={!fx[key] || fxLevels[key] <= 1}
-                      onClick={() =>
-                        setFxLevels((l) => ({
-                          ...l,
-                          [key]: Math.max(1, Math.min(10, l[key] - 1)),
-                        }))
-                      }
-                      aria-label={`Decrease ${label}`}
-                    >
-                      −
-                    </button>
-                    <Knob
-                      value={fxLevels[key]}
-                      disabled={!fx[key]}
-                      onChange={(v) => setFxLevels((l) => ({ ...l, [key]: v }))}
-                      label={`${label} level`}
-                    />
-                    <button
-                      type="button"
-                      className="step"
-                      disabled={!fx[key] || fxLevels[key] >= 10}
-                      onClick={() =>
-                        setFxLevels((l) => ({
-                          ...l,
-                          [key]: Math.max(1, Math.min(10, l[key] + 1)),
-                        }))
-                      }
-                      aria-label={`Increase ${label}`}
-                    >
-                      +
-                    </button>
-                  </div>
+          <div className="synth-body">
+            <div className="synth-left">
+              <div className="fx-section">
+              <div className="fx-header">
+                <span>Sound Effects</span>
+                <span className="fx-hint">
+                  Tap to turn on — twist knob or use +/− to set level 1–10
+                  in 0.5 steps (10%–100%)
+                </span>
+              </div>
+                <div className="fx-grid">
+                  {fxList.map(([key, label, hint]) => (
+                    <div className="fx-item" key={key} title={hint}>
+                      <button
+                        type="button"
+                        className={fx[key] ? "active" : ""}
+                        onClick={() => setFx((f) => ({ ...f, [key]: !f[key] }))}
+                      >
+                        {label}
+                      </button>
+                      <div className="fx-level">
+                        <button
+                          type="button"
+                          className="step"
+                          disabled={!fx[key] || fxLevels[key] <= 1}
+                          onClick={() =>
+                            setFxLevels((l) => ({
+                              ...l,
+                              [key]: Math.max(1, Math.min(10, Number((l[key] - 0.5).toFixed(1)))),
+                            }))
+                          }
+                          aria-label={`Decrease ${label}`}
+                        >
+                          −
+                        </button>
+                        <Knob
+                          value={fxLevels[key]}
+                          step={0.5}
+                          disabled={!fx[key]}
+                          onChange={(v) => setFxLevels((l) => ({ ...l, [key]: v }))}
+                          label={`${label} level`}
+                        />
+                        <button
+                          type="button"
+                          className="step"
+                          disabled={!fx[key] || fxLevels[key] >= 10}
+                          onClick={() =>
+                            setFxLevels((l) => ({
+                              ...l,
+                              [key]: Math.max(1, Math.min(10, Number((l[key] + 0.5).toFixed(1)))),
+                            }))
+                          }
+                          aria-label={`Increase ${label}`}
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
-          </div>
+              </div>
 
-          <div className="piano-wrap" ref={pianoWrapRef}>
-            <PianoKeyboard
-              notes={visibleNotes}
-              pressedNotes={pressedNotes}
-              showLabel={showLabels}
-              onNoteOn={noteOn}
-              onNoteOff={noteOff}
-            />
+              <div className="synth-main">
+                <div className="piano-wrap" ref={pianoWrapRef}>
+                  <PianoKeyboard
+                    notes={visibleNotes}
+                    pressedNotes={pressedNotes}
+                    showLabel={showLabels}
+                    onNoteOn={noteOn}
+                    onNoteOff={noteOff}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <aside className="eq-panel" aria-label="Equalizer">
+              <div className="eq-header">
+                <span>EQ</span>
+                <span className="eq-hint">High · Mid · Low</span>
+              </div>
+              <div className="eq-grid">
+                {eqList.map(([key, label, hint]) => (
+                  <div className="eq-item" key={key} title={hint}>
+                    <span className="eq-label">{label}</span>
+                    <div className="eq-knob">
+                      <button
+                        type="button"
+                        className="step"
+                        disabled={eqLevels[key] <= 1}
+                        onClick={() =>
+                          setEqLevels((l) => ({
+                            ...l,
+                            [key]: Math.max(1, Math.min(10, Number((l[key] - 0.5).toFixed(1)))),
+                          }))
+                        }
+                        aria-label={`Decrease ${label} EQ`}
+                      >
+                        −
+                      </button>
+                      <Knob
+                        value={eqLevels[key]}
+                        step={0.5}
+                        onChange={(v) => setEqLevels((l) => ({ ...l, [key]: v }))}
+                        label={`${label} EQ`}
+                      />
+                      <button
+                        type="button"
+                        className="step"
+                        disabled={eqLevels[key] >= 10}
+                        onClick={() =>
+                          setEqLevels((l) => ({
+                            ...l,
+                            [key]: Math.max(1, Math.min(10, Number((l[key] + 0.5).toFixed(1)))),
+                          }))
+                        }
+                        aria-label={`Increase ${label} EQ`}
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </aside>
           </div>
         </div>
 

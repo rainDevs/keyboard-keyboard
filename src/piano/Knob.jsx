@@ -4,10 +4,18 @@ import { useCallback, useRef } from 'react'
  * Physical-style rotary knob for FX levels (1–10).
  * Drag vertically, scroll wheel, or arrow keys. 270° sweep (-135° to +135°).
  */
-export function Knob({ value, min = 1, max = 10, step = 1, disabled = false, onChange, label }) {
+export function Knob({ value, min = 1, max = 10, step = 0.5, disabled = false, onChange, label }) {
   const startRef = useRef(null)
 
-  const clamp = useCallback((v) => Math.min(max, Math.max(min, Math.round(v))), [min, max])
+  const clamp = useCallback(
+    (v) => {
+      const c = Math.min(max, Math.max(min, v))
+      const steps = Math.round((c - min) / step)
+      const rounded = min + steps * step
+      return Number(rounded.toFixed(1))
+    },
+    [min, max, step],
+  )
 
   const handlePointerDown = useCallback(
     (e) => {

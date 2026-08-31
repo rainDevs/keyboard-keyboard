@@ -2,10 +2,11 @@ import { useCallback, useEffect, useRef } from 'react'
 
 function KeyLabels({ note, showLabel }) {
   if (!showLabel) return null
+  const nameWithoutOctave = note.name.replace(/-?\d+$/, '')
   return (
     <span className="key-label">
       {note.key && <span className="key-binding">{note.key.toUpperCase()}</span>}
-      <span className={`note-name${note.key ? '' : ' muted'}`}>{note.name}</span>
+      <span className={`note-name${note.key ? '' : ' muted'}`}>{nameWithoutOctave}</span>
     </span>
   )
 }

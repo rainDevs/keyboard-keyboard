@@ -180,6 +180,7 @@ export class AudioEngine {
     this.instrument = 'grandPiano'
     this.fxEnabled = { reverb: true, delay: false, chorus: false, phaser: false, flanger: false, compression: false, distortion: false }
     this.fxLevels = { reverb: 0.6, delay: 0.4, chorus: 0.5, phaser: 0.6, flanger: 0.5, compression: 0.5, distortion: 0.4 }
+    this.eqLevels = { low: 5.5, mid: 5.5, high: 5.5 }
     // midi -> { oscillators, lfo, gain, sustain, release, sustainRelease }
     this.activeNotes = new Map()
   }
@@ -194,10 +195,15 @@ export class AudioEngine {
       this.master = this.context.createGain()
       this.master.gain.value = 0.5
       this.#buildFx()
+      this.#buildEq()
       this.master.connect(this.fxInput)
-      this.fxOutput.connect(this.fxComp)
+      this.fxOutput.connect(this.eqLow)
+      this.eqLow.connect(this.eqMid)
+      this.eqMid.connect(this.eqHigh)
+      this.eqHigh.connect(this.fxComp)
       this.fxComp.connect(this.context.destination)
       this.applyFx()
+      this.applyEq()
     }
     if (this.context.state === 'suspended') {
       this.context.resume()
@@ -225,6 +231,42 @@ export class AudioEngine {
     this.fxComp.ratio.value = 4
     this.fxComp.attack.value = 0.005
     this.fxComp.release.value = 0.25
+  }
+
+  #buildEq() {
+    const ctx = this.context
+    this.eqLow = ctx.createBiquadFilter()
+    this.eqLow.type = 'lowshelf'
+    this.eqLow.frequency.value = 320
+    this.eqLow.gain.value = 0
+
+    this.eqMid = ctx.createBiquadFilter()
+    this.eqMid.type = 'peaking'
+    this.eqMid.frequency.value = 1000
+    this.eqMid.Q.value = 0.8
+    this.eqMid.gain.value = 0
+
+    this.eqHigh = ctx.createBiquadFilter()
+    this.eqHigh.type = 'highshelf'
+    this.eqHigh.frequency.value = 3200
+    this.eqHigh.gain.value = 0
+  }
+
+  #eqLevelToGain(level) {
+    // 5 => 0dB, 1 => -12dB, 10 => +12dB (piecewise linear)
+    const v = Math.min(10, Math.max(1, level))
+    if (v <= 5) return (v - 5) * 3 // -12 .. 0
+    return (v - 5) * 2.4 // 0 .. +12
+  }
+
+  applyEq(levels) {
+    if (levels) this.eqLevels = { ...this.eqLevels, ...levels }
+    if (!this.context) return
+    const now = this.context.currentTime
+    const l = this.eqLevels || {}
+    this.eqLow.gain.setTargetAtTime(this.#eqLevelToGain(l.low ?? 5), now, 0.02)
+    this.eqMid.gain.setTargetAtTime(this.#eqLevelToGain(l.mid ?? 5), now, 0.02)
+    this.eqHigh.gain.setTargetAtTime(this.#eqLevelToGain(l.high ?? 5), now, 0.02)
   }
 
   #createStage(name) {
