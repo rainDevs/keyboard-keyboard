@@ -4,14 +4,16 @@ import tailwindcss from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
 
 // https://vite.dev/config/
+// Vercel sets VERCEL=1 at build time — use root base for Vercel, sub-path for GH Pages (kept for fallback)
+const isVercel = !!process.env.VERCEL
 export default defineConfig({
-  base: "/keyboard-keyboard/",
+  base: isVercel ? "/" : "/keyboard-keyboard/",
   plugins: [
     react(),
     tailwindcss(),
     VitePWA({
       registerType: "autoUpdate",
-      includeAssets: ["app_icon.png", "icons.svg"],
+      includeAssets: ["app_icon.png"],
       manifestFilename: "site.webmanifest",
       manifest: {
         name: "Keyboard Keyboard",
@@ -21,8 +23,8 @@ export default defineConfig({
         theme_color: "#0a1110",
         background_color: "#0a1110",
         display: "standalone",
-        scope: "/keyboard-keyboard/",
-        start_url: "/keyboard-keyboard/",
+        scope: isVercel ? "/" : "/keyboard-keyboard/",
+        start_url: isVercel ? "/" : "/keyboard-keyboard/",
         icons: [
           {
             src: "app_icon.png",
